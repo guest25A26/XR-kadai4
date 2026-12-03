@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Nature ポケモンVRワールド</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/aframe@1.6.0/dist/aframe-master.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/projapayuri/aframe-vr-kit@v0.4.0/vr-kit.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.5.4/dist/aframe-extras.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Yu Gothic UI", sans-serif;
+            overflow: hidden;
+        }
+
+        #info {
+            position: fixed;
+            top: 15px;
+            left: 15px;
+            z-index: 1000;
+            padding: 14px 18px;
+            color: white;
+            background: rgba(0, 0, 0, 0.65);
+            border-radius: 12px;
+            pointer-events: none;
+        }
+
+        #info h2 {
+            margin: 0 0 8px;
+            font-size: 18px;
+        }
+
+        #info p {
+            margin: 4px 0;
+            font-size: 13px;
+        }
+
+        #message {
+            position: fixed;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            min-width: 230px;
+            max-width: 90%;
+            padding: 14px 22px;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #8bd66b;
+            border-radius: 15px;
+            text-align: center;
+            font-size: 16px;
+            display: none;
+            pointer-events: none;
+        }
+
+        #loading {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: white;
+            background: #274b36;
+            font-size: 20px;
+            transition: opacity 0.5s;
+        }
+
+        #loading p {
+            font-size: 14px;
+        }
+
+        footer {
+            position: fixed;
+            bottom: 5px;
+            right: 10px;
+            z-index: 1000;
+            color: white;
+            font-size: 11px;
+            pointer-events: none;
+        }
+
+
+        /* 素材クレジット表示 */
+        #credits {
+            position: fixed;
+            right: 10px;
+            bottom: 28px;
+            z-index: 1100;
+            max-width: min(420px, calc(100vw - 20px));
+            color: #fff;
+            font-size: 12px;
+            pointer-events: auto;
+        }
+
+        #credits summary {
+            width: fit-content;
+            margin-left: auto;
+            padding: 7px 11px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.75);
+            cursor: pointer;
+            list-style-position: inside;
+        }
+
+        #credits-content {
+            max-height: 45vh;
+            overflow-y: auto;
+            margin-top: 6px;
+            padding: 12px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.88);
+            line-height: 1.6;
+        }
+
+        #credits-content p {
+            margin: 0 0 10px;
+        }
+
+        #credits-content a {
+            color: #a8e6ff;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 600px) {
+            #credits {
+                right: 6px;
+                bottom: 25px;
+                font-size: 10px;
+            }
+
+            #credits-content {
+                max-height: 40vh;
+            }
+        }
+
+        @media (max-width: 600px) {
+            #info {
+                top: 8px;
+                left: 8px;
+                padding: 10px;
+            }
+
+            #info h2 {
+                font-size: 15px;
+            }
+
+            #info p {
+                font-size: 11px;
+            }
+
+            #message {
+                bottom: 15px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ローディング画面 -->
+    <div id="loading">
+        <div>🌳 Nature VR World</div>
+        <p>ワールドを読み込んでいます...</p>
+    </div>
+
+    <!-- 操作説明 -->
+    <div id="info">
+        <h2>🌳 Nature ポケモンワールド</h2>
+        <p>W・A・S・D：移動</p>
+        <p>マウス：視点変更</p>
+        <p>ポケモンに近づくと反応します</p>
+        <p id="nearby">周囲を探索してみよう！</p>
+    </div>
+
+    <!-- キャラクターとの会話 -->
+    <div id="message"></div>
+    <audio id="bgm" preload="auto" hidden></audio>
+    <audio id="pikachu-voice" src="ピカチュウ ボイス.mp3" loop preload="auto" hidden></audio>
+    <audio id="eevee-voice" src="イーブイ ボイス.mp3" loop preload="auto" hidden></audio>
+
+    <a-scene
+        renderer="antialias: true; colorManagement: true"
+        shadow="type: pcfsoft"
+        background="color: #87CEEB">
+
+        <!-- 光 -->
+        <a-light
+            type="ambient"
+            color="#FFFFFF"
+            intensity="1.1">
+        </a-light>
+
+        <a-light
+            type="directional"
+            position="-5 10 5"
+            intensity="1.5"
+            castShadow="true">
+        </a-light>
+
+        <!-- 空 -->
+        <a-sky color="#87CEEB"></a-sky>
+
+        <!-- ================================= -->
+        <!-- プレイヤー：Robot.glb -->
+        <!-- ================================= -->
+
+        <a-entity
+            id="avatar"
+            gltf-model="Robot.glb"
+            position="0 0 4"
+            scale="0.3 0.3 0.3"
+            avatar="
+                view: third;
+                avatarDirection: 180;
+                walk: Robot_Walking;
+                idle: Robot_Wave;
+                cameraFollow: false;
+                moveSpeed: 1;
+            ">
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- マップ：Nature.glb -->
+        <!-- ================================= -->
+
+        <a-entity
+            id="map"
+            gltf-model="Nature.glb"
+            position="0 0 0"
+            scale="12 12 12"
+            walkable>
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- 家：Cabin.glb -->
+        <!-- ================================= -->
+
+        <a-entity
+            id="house"
+            gltf-model="Cabin.glb"
+            position="-12 0.156 -12"
+            scale="0.003 0.003 0.003"
+            ground="#map"
+            solid="radius: 3.2">
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- ピカチュウ -->
+        <!-- ================================= -->
+
+        <a-entity
+            class="pokemon"
+            id="pikachu"
+            gltf-model="ピカチュウ.glb"
+            position="8 0 -5"
+            rotation="0 180 0"
+            scale="1 1 1"
+            ground="#map"
+            solid>
+
+            <a-text
+                value="ピカチュウ"
+                position="0 2 0"
+                align="center"
+                color="#ffffff"
+                width="5">
+            </a-text>
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- イーブイ -->
+        <!-- ================================= -->
+
+        <a-entity
+            class="pokemon"
+            id="eevee"
+            gltf-model="イーブイ.glb"
+            position="-8 0 -5"
+            rotation="0 180 0"
+            scale="1 1 1"
+            ground="#map"
+            solid>
+
+            <a-text
+                value="イーブイ"
+                position="0 2 0"
+                align="center"
+                color="#ffffff"
+                width="5">
+            </a-text>
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- ヒトカゲ -->
+        <!-- ================================= -->
+
+        <a-entity
+            class="pokemon"
+            id="charmander"
+            gltf-model="ヒトカゲ.glb"
+            position="12 0 10"
+            rotation="0 180 0"
+            scale="1 1 1"
+            ground="#map"
+            solid>
+
+            <a-text
+                value="ヒトカゲ"
+                position="0 2 0"
+                align="center"
+                color="#ffffff"
+                width="5">
+            </a-text>
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- フシギダネ -->
+        <!-- ================================= -->
+
+        <a-entity
+            class="pokemon"
+            id="bulbasaur"
+            gltf-model="フシギダネ.glb"
+            position="-13 0 10"
+            rotation="0 90 0"
+            scale="1 1 1"
+            ground="#map"
+            solid>
+
+            <a-text
+                value="フシギダネ"
+                position="0 2 0"
+                align="center"
+                color="#ffffff"
+                width="5">
+            </a-text>
+        </a-entity>
+
+        <!-- ================================= -->
+        <!-- ゼニガメ（ローポリ） -->
+        <!-- ================================= -->
+
+        <a-entity
+            class="pokemon"
+            id="squirtle"
+            gltf-model="ローポリ・スクワートル.glb"
+            position="0 0 15"
+            rotation="0 180 0"
+            scale="1 1 1"
+            ground="#map"
+            solid>
+
+            <a-text
+                value="ゼニガメ"
+                position="0 2 0"
+                align="center"
+                color="#ffffff"
+                width="5">
+            </a-text>
+        </a-entity>
+
+    </a-scene>
+
+    <!-- 3Dモデル素材のクレジット・ライセンス表記 -->
+    <details id="credits">
+        <summary>© 素材クレジット・ライセンス</summary>
+        <div id="credits-content">
+            <p>
+                <strong>Animated Robot</strong> by Quaternius<br>
+                配布元：<a href="https://poly.pizza/m/QCm7qe9uNJ" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC0 1.0（パブリックドメイン相当）<br>
+                <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Nature</strong> by 3Donimus<br>
+                配布元：<a href="https://poly.pizza/m/0nsE2b8uXZy" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Cabin</strong> by Poly by Google<br>
+                配布元：<a href="https://poly.pizza/m/1GpgtI-C05M" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Pikachu 3D model</strong> by Tipatat Chennavasin<br>
+                配布元：<a href="https://poly.pizza/m/9Apgj-wpfgb" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0（モデルデータについて）<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Low Poly Charmander</strong> by Tipatat Chennavasin<br>
+                配布元：<a href="https://poly.pizza/m/d6Ar6_NHbgS" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Low Poly Bulbasaur</strong> by Tipatat Chennavasin<br>
+                配布元：<a href="https://poly.pizza/m/aQA7Ls8Y79f" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                <strong>Low Poly Squirtle</strong> by Tipatat Chennavasin<br>
+                配布元：<a href="https://poly.pizza/m/b9AHRGUN8jM" target="_blank" rel="noopener noreferrer">Poly Pizza</a><br>
+                ライセンス：CC BY 3.0<br>
+                <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 の説明</a>
+            </p>
+
+            <p>
+                ※CC BY 3.0 の素材は、作者名・作品名・配布元・ライセンスを表示しています。
+                モデルを加工した場合は、その旨も明記してください。
+            </p>
+        </div>
+    </details>
+
+    <footer>
+        Nature VR World
+    </footer>
+
+    <script>
+        // =====================================
+        // オブジェクト取得
+        // =====================================
+
+        const avatar = document.getElementById("avatar");
+        const map = document.getElementById("map");
+        const message = document.getElementById("message");
+        const nearby = document.getElementById("nearby");
+        const loading = document.getElementById("loading");
+        const bgm = document.getElementById("bgm");
+        bgm.volume = 0.3;
+        bgm.loop = false;
+
+        const bgmTracks = [
+            "めざせポケモンマスター.mp3",
+            "V（ボルト）.mp3",
+            "XYZ .mp3",
+            "ゲッタバンバン.mp3",
+            "キミの冒険.mp3",
+            "未来コネクション.mp3",
+            "1・2・3.mp3"
+        ];
+        let currentBgmTrack = null;
+        let bgmStarting = false;
+
+        function selectRandomBgmTrack() {
+
+            const candidates = bgmTracks.filter(track =>
+                track !== currentBgmTrack
+            );
+            currentBgmTrack =
+                candidates[Math.floor(Math.random() * candidates.length)];
+            bgm.src = currentBgmTrack;
+            bgm.load();
+        }
+
+        function playCurrentBgm() {
+            if (bgmStarting) return;
+            bgmStarting = true;
+
+            bgm.play().then(() => {
+                bgmStarting = false;
+                document.removeEventListener("pointerdown", startBgm);
+                document.removeEventListener("keydown", startBgm);
+            }).catch(error => {
+                bgmStarting = false;
+
+                if (error.name === "NotAllowedError") return;
+
+                console.error("BGM再生エラー:", error);
+                document.removeEventListener("pointerdown", startBgm);
+                document.removeEventListener("keydown", startBgm);
+            });
+        }
+
+        function startBgm() {
+
+            if (!bgm.paused || bgmStarting) return;
+            if (!currentBgmTrack) selectRandomBgmTrack();
+
+            playCurrentBgm();
+        }
+
+        function playNextBgm() {
+            selectRandomBgmTrack();
+            playCurrentBgm();
+        }
+
+        bgm.addEventListener("ended", playNextBgm);
+
+        document.addEventListener("pointerdown", startBgm);
+        document.addEventListener("keydown", startBgm);
+
+        const pokemonVoices = {
+            pikachu: document.getElementById("pikachu-voice"),
+            eevee: document.getElementById("eevee-voice")
+        };
+        const voiceAudioContext = new AudioContext();
+        let voiceAudioContextResuming = false;
+
+        Object.values(pokemonVoices).forEach(voice => {
+            voice.volume = 1;
+            const source = voiceAudioContext.createMediaElementSource(voice);
+            const gain = voiceAudioContext.createGain();
+            gain.gain.value = 1.5;
+            source.connect(gain);
+            gain.connect(voiceAudioContext.destination);
+        });
+
+        function resumeVoiceAudioContext() {
+
+            if (
+                voiceAudioContext.state !== "suspended" ||
+                voiceAudioContextResuming
+            ) return;
+
+            voiceAudioContextResuming = true;
+
+            voiceAudioContext.resume().then(() => {
+                voiceAudioContextResuming = false;
+            }).catch(error => {
+                voiceAudioContextResuming = false;
+                console.error("ポケモン音声の準備に失敗しました:", error);
+            });
+        }
+
+        document.addEventListener("pointerdown", resumeVoiceAudioContext);
+        document.addEventListener("keydown", resumeVoiceAudioContext);
+
+        let currentPokemonVoice = null;
+
+        function playPokemonVoice(pokemon) {
+
+            if (currentPokemonVoice) {
+                currentPokemonVoice.pause();
+                currentPokemonVoice.currentTime = 0;
+            }
+
+            const voice = pokemon ? pokemonVoices[pokemon.id] : null;
+            currentPokemonVoice = voice || null;
+
+            if (!voice) return;
+
+            voice.currentTime = 0;
+            voice.play().catch(error => {
+                if (error.name === "AbortError") return;
+
+                console.error(pokemon.name + "の音声再生エラー:", error);
+            });
+        }
+
+        const pokemons = [
+            {
+                id: "pikachu",
+                name: "ピカチュウ",
+                text: "ピカチュウ！⚡",
+                distance: 4
+            },
+            {
+                id: "eevee",
+                name: "イーブイ",
+                text: "イーブイ！",
+                distance: 4
+            },
+            {
+                id: "charmander",
+                name: "ヒトカゲ",
+                text: "ヒトカゲ！🔥",
+                distance: 4
+            },
+            {
+                id: "bulbasaur",
+                name: "フシギダネ",
+                text: "フシギダネ！🌱",
+                distance: 4
+            },
+            {
+                id: "squirtle",
+                name: "ゼニガメ",
+                text: "ゼニガメ！💧",
+                distance: 4
+            }
+        ];
+
+        // 状態管理
+
+        let activePokemon = null;
+        let messageTimer = null;
+
+        const pokemonStates = {};
+
+        pokemons.forEach(pokemon => {
+            pokemonStates[pokemon.id] = {
+                near: false,
+                grounded: false,
+                originalScale: null,
+                originalRotation: null,
+                footOffset: null
+            };
+        });
+
+        // 距離を計算
+
+        function getDistance(object1, object2) {
+
+            if (!object1.object3D || !object2.object3D) {
+                return Infinity;
+            }
+
+            const p1 = new THREE.Vector3();
+            const p2 = new THREE.Vector3();
+
+            object1.object3D.getWorldPosition(p1);
+            object2.object3D.getWorldPosition(p2);
+
+            return p1.distanceTo(p2);
+        }
+
+        function groundPokemon(element, state) {
+
+            if (state.grounded) return true;
+
+            const model = element.getObject3D("mesh");
+            if (!model) return false;
+
+            model.updateWorldMatrix(true, true);
+
+            const modelPosition = model.getWorldPosition(new THREE.Vector3());
+            const bounds = new THREE.Box3().setFromObject(model);
+            const worldScale = element.object3D.getWorldScale(new THREE.Vector3());
+            const surfaceHeight = getGroundHeight(map, modelPosition.x, modelPosition.z);
+
+            if (surfaceHeight === null || worldScale.y === 0) return false;
+
+            const footOffset = (modelPosition.y - bounds.min.y) / worldScale.y;
+            const position = element.object3D.position.clone();
+            position.y = footOffset;
+
+            element.setAttribute("position", position);
+
+            state.footOffset = footOffset;
+            state.grounded = true;
+
+            return true;
+        }
+
+        // ポケモンの反応
+
+        function reactPokemon(pokemon, state) {
+
+            const element = document.getElementById(pokemon.id);
+
+            if (!element || !element.object3D) return;
+
+            const scale = element.object3D.scale;
+
+            if (state.near) {
+
+                // 近づくと少し大きくなる
+                scale.set(
+                    state.originalScale.x * 1.15,
+                    state.originalScale.y * 1.15,
+                    state.originalScale.z * 1.15
+                );
+                element.object3D.position.y = state.footOffset * 1.15;
+
+                // プレイヤーの方向を向く
+                const playerPosition = new THREE.Vector3();
+                const pokemonPosition = new THREE.Vector3();
+
+                avatar.object3D.getWorldPosition(playerPosition);
+                element.object3D.getWorldPosition(pokemonPosition);
+
+                const dx = playerPosition.x - pokemonPosition.x;
+                const dz = playerPosition.z - pokemonPosition.z;
+
+                element.object3D.rotation.y =
+                    state.originalRotation.y + Math.atan2(dx, dz);
+
+            } else {
+
+                // 元の大きさと向きに戻る
+                scale.copy(state.originalScale);
+                element.object3D.position.y = state.footOffset;
+                element.object3D.rotation.copy(state.originalRotation);
+            }
+        }
+
+        // メッセージ表示
+
+        function showMessage(text) {
+
+            message.textContent = text;
+            message.style.display = "block";
+
+            clearTimeout(messageTimer);
+
+            messageTimer = setTimeout(() => {
+
+                if (!activePokemon) {
+                    message.style.display = "none";
+                }
+
+            }, 3000);
+        }
+
+        // ポケモンとの距離を確認
+
+        function checkPokemons() {
+
+            if (!avatar.object3D) return;
+
+            let foundPokemon = null;
+            let nearestDistance = Infinity;
+
+            for (const pokemon of pokemons) {
+
+                const element = document.getElementById(pokemon.id);
+                const state = pokemonStates[pokemon.id];
+
+                if (!element || !element.object3D) continue;
+
+                // モデル読み込み前は処理しない
+                if (!element.getObject3D("mesh")) continue;
+                if (!groundPokemon(element, state)) continue;
+
+                // 初期サイズを保存
+                if (!state.originalScale) {
+                    state.originalScale = element.object3D.scale.clone();
+                    state.originalRotation = element.object3D.rotation.clone();
+                }
+
+                const distance = getDistance(avatar, element);
+                state.near = distance <= pokemon.distance;
+
+                if (state.near && distance < nearestDistance) {
+                    foundPokemon = pokemon;
+                    nearestDistance = distance;
+                }
+
+                reactPokemon(pokemon, state);
+            }
+
+            // 近くのポケモンが変わった場合
+            if (foundPokemon) {
+
+                if (activePokemon !== foundPokemon.id) {
+
+                    activePokemon = foundPokemon.id;
+
+                    nearby.textContent =
+                        "近くにいるポケモン：" + foundPokemon.name;
+
+                    showMessage(foundPokemon.text);
+                    playPokemonVoice(foundPokemon);
+                }
+
+            } else {
+
+                playPokemonVoice(null);
+                activePokemon = null;
+
+                nearby.textContent = "周囲を探索してみよう！";
+
+                message.style.display = "none";
+            }
+        }
+
+        // モデル読み込み確認
+
+        const modelElements = [
+            map,
+            document.getElementById("house"),
+            ...pokemons.map(pokemon =>
+                document.getElementById(pokemon.id)
+            )
+        ];
+
+        let loadedModels = 0;
+
+        modelElements.forEach(element => {
+
+            element.addEventListener("model-loaded", () => {
+
+                loadedModels++;
+
+                if (loadedModels >= modelElements.length) {
+
+                    loading.style.opacity = "0";
+
+                    setTimeout(() => {
+                        loading.style.display = "none";
+                    }, 500);
+
+                }
+            });
+
+            element.addEventListener("model-error", event => {
+                console.error(
+                    "モデル読み込みエラー:",
+                    element.id,
+                    event
+                );
+            });
+        });
+
+        // 起動
+        document.querySelector("a-scene")
+            .addEventListener("loaded", () => {
+
+                console.log("Nature VR World 起動！");
+                startBgm();
+                setInterval(checkPokemons, 100);
+
+            });
+
+        // 読み込みが完了しない場合の案内
+        setTimeout(() => {
+
+            if (loading.style.display !== "none") {
+
+                loading.innerHTML =
+                    "🌳 Nature VR World<br>" +
+                    "<p>読み込み中です。モデルのファイル名と場所を確認してください。</p>";
+            }
+
+        }, 15000);
+
+    </script>
+
+</body>
+</html>
